@@ -101,13 +101,16 @@
 
   /* --- Chiffrement : la clé n'est que dans le fragment (#k=...) du lien privé, jamais envoyée au serveur. --- */
   function octets(b64){ var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function horsLigne(){ main.innerHTML = ""; main.appendChild(el("h1", null, "Connexion impossible.")); var b = el("button", {type: "button", class: "btn"}, "Réessayer"); b.addEventListener("click", function(){ location.reload(); }); main.appendChild(b); }
   function lienIncomplet(){ main.innerHTML = ""; main.appendChild(el("h1", null, "Ce lien est incomplet.")); main.appendChild(el("p", null, "Ouvrez le lien reçu par message, en entier.")); }
   async function charger(){
     var h = location.hash.match(/[#&]k=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/);
     if (!h || !window.crypto || !crypto.subtle) return lienIncomplet();
     try {
-      var r = await fetch("donnees.chiffre.json", {cache: "no-store"}); if (!r.ok) return lienIncomplet();
-      var j = await r.json();
+      var r, j;
+      try { r = await fetch("donnees.chiffre.json", {cache: "no-store"}); } catch(e) { return horsLigne(); }
+      if (!r.ok) return horsLigne();
+      j = await r.json();
       var cle = await crypto.subtle.importKey("raw", octets(h[1].replace(/-/g, "+").replace(/_/g, "/") + "="), "AES-GCM", false, ["decrypt"]);
       var clair = await crypto.subtle.decrypt({name: "AES-GCM", iv: octets(j.iv)}, cle, octets(j.ct));
       D = JSON.parse(new TextDecoder().decode(clair));
@@ -146,6 +149,7 @@
     if (s && s.version === D.version && s.r) etat = s;
     else { etat = {version: D.version, i: 0, r: {}, recap: false}; ecrans.forEach(function(e){ etat.r[e.it.code] = defaut(e.p, e.it); }); sauver(); }
     bas.hidden = false;
+    depuisRecap = !!etat.dr;
     if (etat.recap) recap(); else ecran();
   }
 
@@ -182,7 +186,7 @@
 
   /* --- Un écran --- */
   function ecran(msgErr){
-    etat.recap = false; sauver();
+    etat.recap = false; etat.dr = depuisRecap; sauver();
     var E = ecrans[etat.i], p = E.p, it = E.it, r = etat.r[it.code], pt = D.parts[p];
     main.innerHTML = "";
     document.getElementById("prog").textContent = "Partie " + (p + 1) + " sur " + D.parts.length + " · écran " + (E.k + 1) + " sur " + pt.items.length;
@@ -191,7 +195,11 @@
     main.appendChild(el("p", {class: "partie"}, pt.titre));
     main.appendChild(el("p", {class: "ligne"}, pt.ligne));
     var zone = el("div"); main.appendChild(zone);
-    function redessiner(){ sauver(); var y = window.scrollY; ecran(); window.scrollTo(0, y); }
+    function redessiner(){
+      sauver(); var y = window.scrollY, a = document.activeElement, n = a && (a.name || a.id), v = a && a.value;
+      ecran(); window.scrollTo(0, y);
+      if (n) { var c = [].filter.call(main.querySelectorAll("input,select"), function(x){ return (x.name || x.id) === n && (x.tagName === "SELECT" || x.value === v); })[0]; if (c) c.focus({preventScroll: true}); }
+    }
     var cle = it.code;
 
     if (p === 0) {
@@ -235,7 +243,7 @@
     }
 
     if (p === 2) {
-      zone.appendChild(carte(MOIS[it.mois] + " · " + it.objet, it.eleve, it.classe + " · noté : " + f(it.note) + " · l'appli n'attend rien"));
+      zone.appendChild(carte(MOIS[it.mois] + " · " + it.objet, it.eleve, it.classe + " · noté : " + f(it.note)));
       zone.appendChild(q("De quoi s'agit-il ?"));
       zone.appendChild(radios(cle, [["avance", "Une avance"], ["service", "Un autre service"], ["erreur", "Une erreur du fichier"]], r.c, function(v){ r.c = v; redessiner(); }));
       if (r.c === "avance") {
@@ -253,7 +261,7 @@
     }
 
     if (p === 3) {
-      zone.appendChild(carte("Octobre · " + it.classe, it.nom, "Rien n'est noté pour octobre."));
+      zone.appendChild(carte("Octobre · " + it.classe, it.nom));
       zone.appendChild(q("Que s'est-il passé ?"));
       zone.appendChild(radios(cle, [["arrive", "Arrivé plus tard"], ["exonere", "Exonéré"], ["partiel", "A payé en partie"], ["impaye", "N'a pas payé"]], r.c, function(v){ r.c = v; redessiner(); }));
       var s6 = el("div", {class: "suite"});
