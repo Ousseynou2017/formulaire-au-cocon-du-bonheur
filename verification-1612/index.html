@@ -119,23 +119,30 @@
   }
 
   /* --- Réponses par défaut : la plus probable, présélectionnée. --- */
+  var KT = {nontrouve: 0, ecart: 1, sansdu: 2, octobre: 3, services: 4, questions: 5, partiel: 6};
+  function K(p){ return KT[D.parts[p].type]; }
+  function nbParties(){ return D.parts.filter(function(x){ return !/bis/.test(x.num); }).length; }
   function defaut(p, it){
-    if (p === 0) { var s = ["sco"]; if (it.lignes.some(function(l){ return l.col; })) s.push("col"); return {c: it.defaut, e: it.choix_def || "", m: it.lignes[0].mois, s: s, pm: ""}; }
-    if (p === 1) return {c: it.defaut, mois: (it.mois_def || []).slice(), mt: ""};
-    if (p === 2) return {c: "avance", m: moisSuivants(it.mois, 1)[0], s: it.objet_cle, sv: ""};
-    if (p === 3) return {c: it.defaut, m: it.mois_def || "", ex: "tout", red: 15000, mt: "", du: it.du};
-    if (p === 4) return {payes: []};
+    var ty = K(p);
+    if (ty === 6) return {c: "reste"};
+    if (ty === 0) { var s = ["sco"]; if (it.lignes.some(function(l){ return l.col; })) s.push("col"); return {c: it.defaut, e: it.choix_def || "", m: it.lignes[0].mois, s: s, pm: ""}; }
+    if (ty === 1) return {c: it.defaut, mois: (it.mois_def || []).slice(), mt: ""};
+    if (ty === 2) return {c: "avance", m: moisSuivants(it.mois, 1)[0], s: it.objet_cle, sv: ""};
+    if (ty === 3) return {c: it.defaut, m: it.mois_def || "", ex: "tout", red: 15000, mt: "", du: it.du};
+    if (ty === 4) return {payes: []};
     if (it.type === "etude") return {c: it.defaut};
     return {c: it.defaut, mt: ""};
   }
 
   function complet(p, it, r){
+    var ty = K(p);
+    if (ty === 6) return !!r && (r.c === "reste" || r.c === "non");
     if (!r) return false;
-    if (p === 0) { if (r.c === "lui") return true; if (r.c === "parti") return !!r.pm; if (r.c !== "autre" || !r.e) return false; return r.e !== "aucun" || (!!r.m && r.s.length > 0); }
-    if (p === 1) { if (r.c === "appli") return true; if (r.c === "note") return r.mois.length > 0; return r.c === "autre" && num(r.mt) > 0 && r.mois.length > 0; }
-    if (p === 2) { if (r.c === "erreur") return true; if (r.c === "service") return !!r.sv; return r.c === "avance" && !!r.m && !!r.s; }
-    if (p === 3) { if (r.c === "arrive") return !!r.m; if (r.c === "exonere") return r.ex === "tout" || num(r.red) > 0; if (r.c === "partiel") return num(r.mt) > 0; return r.c === "impaye" && num(r.du) > 0; }
-    if (p === 4) return true;
+    if (ty === 0) { if (r.c === "lui") return true; if (r.c === "parti") return !!r.pm; if (r.c !== "autre" || !r.e) return false; return r.e !== "aucun" || (!!r.m && r.s.length > 0); }
+    if (ty === 1) { if (r.c === "appli") return true; if (r.c === "note") return r.mois.length > 0; return r.c === "autre" && num(r.mt) > 0 && r.mois.length > 0; }
+    if (ty === 2) { if (r.c === "erreur") return true; if (r.c === "service") return !!r.sv; return r.c === "avance" && !!r.m && !!r.s; }
+    if (ty === 3) { if (r.c === "arrive") return !!r.m; if (r.c === "exonere") return r.ex === "tout" || num(r.red) > 0; if (r.c === "partiel") return num(r.mt) > 0; return r.c === "impaye" && num(r.du) > 0; }
+    if (ty === 4) return true;
     if (it.type === "etude") return r.c === "oui" || r.c === "non";
     return r.c === "juste" || (r.c === "faux" && num(r.mt) > 0);
   }
@@ -187,9 +194,9 @@
   /* --- Un écran --- */
   function ecran(msgErr){
     etat.recap = false; etat.dr = depuisRecap; sauver();
-    var E = ecrans[etat.i], p = E.p, it = E.it, r = etat.r[it.code], pt = D.parts[p];
+    var E = ecrans[etat.i], p = E.p, it = E.it, r = etat.r[it.code], pt = D.parts[p], ty = K(p);
     main.innerHTML = "";
-    document.getElementById("prog").textContent = "Partie " + (p + 1) + " sur " + D.parts.length + " · écran " + (E.k + 1) + " sur " + pt.items.length;
+    document.getElementById("prog").textContent = "Partie " + pt.num + " sur " + nbParties() + " · écran " + (E.k + 1) + " sur " + pt.items.length;
     document.getElementById("prog2").textContent = (etat.i + 1) + " / " + ecrans.length;
     document.getElementById("barre").style.width = (100 * (etat.i + 1) / ecrans.length) + "%";
     main.appendChild(el("p", {class: "partie"}, pt.titre));
@@ -202,7 +209,7 @@
     }
     var cle = it.code;
 
-    if (p === 0) {
+    if (ty === 0) {
       zone.appendChild(carte("Fichier de suivi", it.nom, it.classe + " · " + it.lignes.map(function(l){ return MOIS[l.mois] + " : " + [l.sco ? "scolarité " + f(l.sco) : "", l.col ? "collation " + f(l.col) : ""].filter(Boolean).join(", "); }).join(" ; ")));
       zone.appendChild(carte("Le plus proche dans l'appli", it.proche.nom, it.proche.classe));
       zone.appendChild(q("Est-ce le même élève ?"));
@@ -229,7 +236,7 @@
       }
     }
 
-    if (p === 1) {
+    if (ty === 1) {
       zone.appendChild(carte(MOIS[it.mois] + " · " + it.objet, it.eleve, it.classe));
       zone.appendChild(carte("Montants", "Noté : " + f(it.note), "Attendu par l'appli : " + f(it.appli)));
       zone.appendChild(q("Quel est le bon montant ?"));
@@ -242,7 +249,7 @@
       }
     }
 
-    if (p === 2) {
+    if (ty === 2) {
       zone.appendChild(carte(MOIS[it.mois] + " · " + it.objet, it.eleve, it.classe + " · noté : " + f(it.note)));
       zone.appendChild(q("De quoi s'agit-il ?"));
       zone.appendChild(radios(cle, [["avance", "Une avance"], ["service", "Un autre service"], ["erreur", "Une erreur du fichier"]], r.c, function(v){ r.c = v; redessiner(); }));
@@ -260,7 +267,7 @@
       }
     }
 
-    if (p === 3) {
+    if (ty === 3) {
       zone.appendChild(carte("Octobre · " + it.classe, it.nom));
       zone.appendChild(q("Que s'est-il passé ?"));
       zone.appendChild(radios(cle, [["arrive", "Arrivé plus tard"], ["exonere", "Exonéré"], ["partiel", "A payé en partie"], ["impaye", "N'a pas payé"]], r.c, function(v){ r.c = v; redessiner(); }));
@@ -276,7 +283,7 @@
       zone.appendChild(s6);
     }
 
-    if (p === 4) {
+    if (ty === 4) {
       var total = 0; it.eleves.forEach(function(x){ total += x.cases.length; });
       zone.appendChild(el("h1", null, it.classe));
       var outils = el("div", {class: "outils"}), cpt = el("span", {class: "compteur", "aria-live": "polite"});
@@ -296,7 +303,13 @@
       });
     }
 
-    if (p === 5) {
+    if (ty === 6) {
+      zone.appendChild(carte(it.quoi + " · " + it.classe, it.nom, "Noté : " + f(it.note) + " · dû : " + f(it.du)));
+      zone.appendChild(q("Payé en partie, reste " + f(it.reste) + " ?"));
+      zone.appendChild(radios(cle, [["reste", "Oui, reste dû"], ["non", "Non : réduction ou erreur"]], r.c, function(v){ r.c = v; sauver(); }));
+    }
+
+    if (ty === 5) {
       if (it.type === "etude") {
         zone.appendChild(carte("Étude de novembre · " + f(it.montant), "Famille de " + it.eleve, it.classe));
         zone.appendChild(q("A-t-elle été payée sur papier ?"));
@@ -327,23 +340,25 @@
 
   /* --- Texte d'une réponse (récapitulatif) --- */
   function texte(p, it, r){
+    var ty = K(p);
     if (!complet(p, it, r)) return null;
-    if (p === 0) {
+    if (ty === 0) {
       if (r.c === "lui") return "C'est " + it.proche.nom;
       if (r.c === "parti") return "Parti en " + MOIS[r.pm].toLowerCase();
       if (r.e === "aucun") return "Pas dans la liste · arrivé en " + MOIS[r.m].toLowerCase() + " · " + r.s.map(function(s){ return {sco: "scolarité", col: "cantine", car: "car", etu: "étude"}[s]; }).join(", ");
       var x = (D.listes[it.classe] || []).filter(function(y){ return y[0] === r.e; })[0];
       return "C'est " + (x ? x[1] : r.e);
     }
-    if (p === 1) { if (r.c === "appli") return "Montant de l'appli : " + f(it.appli); return (r.c === "note" ? "Montant noté : " + f(it.note) : "Autre montant : " + f(num(r.mt))) + " · " + r.mois.slice().sort().map(function(m){ return MOIS[m].toLowerCase(); }).join(", "); }
-    if (p === 2) { if (r.c === "erreur") return "Erreur du fichier"; if (r.c === "service") return "Autre service : " + (r.sv === "car" ? "car" : "étude"); return "Avance · " + MOIS[r.m].toLowerCase() + " · " + {scolarite: "scolarité", collation: "cantine", transport: "car", etudes: "étude"}[r.s]; }
-    if (p === 3) { if (r.c === "arrive") return "Arrivé en " + MOIS[r.m].toLowerCase(); if (r.c === "exonere") return r.ex === "tout" ? "Exonéré de tout" : "Mensualité réduite : " + f(num(r.red)); if (r.c === "partiel") return "A payé " + f(num(r.mt)); return "N'a pas payé · dû " + f(num(r.du)); }
-    if (p === 4) { var t = 0; it.eleves.forEach(function(x){ t += x.cases.length; }); return r.payes.length + " payé" + (r.payes.length > 1 ? "s" : "") + " sur " + t; }
+    if (ty === 1) { if (r.c === "appli") return "Montant de l'appli : " + f(it.appli); return (r.c === "note" ? "Montant noté : " + f(it.note) : "Autre montant : " + f(num(r.mt))) + " · " + r.mois.slice().sort().map(function(m){ return MOIS[m].toLowerCase(); }).join(", "); }
+    if (ty === 2) { if (r.c === "erreur") return "Erreur du fichier"; if (r.c === "service") return "Autre service : " + (r.sv === "car" ? "car" : "étude"); return "Avance · " + MOIS[r.m].toLowerCase() + " · " + {scolarite: "scolarité", collation: "cantine", transport: "car", etudes: "étude"}[r.s]; }
+    if (ty === 3) { if (r.c === "arrive") return "Arrivé en " + MOIS[r.m].toLowerCase(); if (r.c === "exonere") return r.ex === "tout" ? "Exonéré de tout" : "Mensualité réduite : " + f(num(r.red)); if (r.c === "partiel") return "A payé " + f(num(r.mt)); return "N'a pas payé · dû " + f(num(r.du)); }
+    if (ty === 4) { var t = 0; it.eleves.forEach(function(x){ t += x.cases.length; }); return r.payes.length + " payé" + (r.payes.length > 1 ? "s" : "") + " sur " + t; }
+    if (ty === 6) return r.c === "reste" ? "Reste dû : " + f(it.reste) : "Réduction ou erreur";
     if (it.type === "etude") return r.c === "oui" ? "Payée sur papier" : "Pas payée";
     return r.c === "juste" ? "Juste" : "Pas juste · bon montant " + f(num(r.mt));
   }
-  function nomItem(p, it){ if (p === 0 || p === 3) return it.nom; if (p === 4) return it.classe; if (p === 5) return it.eleve; return it.eleve; }
-  function sousItem(p, it){ if (p === 0) return it.classe; if (p === 1 || p === 2) return MOIS[it.mois] + " · " + it.objet + " · " + it.classe; if (p === 3) return it.classe; if (p === 5) return it.type === "etude" ? "Étude de novembre" : "Inscription"; return ""; }
+  function nomItem(p, it){ var ty = K(p); if (ty === 6) return it.nom; if (ty === 0 || ty === 3) return it.nom; if (ty === 4) return it.classe; if (ty === 5) return it.eleve; return it.eleve; }
+  function sousItem(p, it){ var ty = K(p); if (ty === 6) return it.quoi + " · " + it.classe; if (ty === 0) return it.classe; if (ty === 1 || ty === 2) return MOIS[it.mois] + " · " + it.objet + " · " + it.classe; if (ty === 3) return it.classe; if (ty === 5) return it.type === "etude" ? "Étude de novembre" : "Inscription"; return ""; }
 
   function aller(i){ etat.i = i; depuisRecap = true; ecran(); window.scrollTo(0, 0); }
 
@@ -360,12 +375,12 @@
     if (man.length) {
       var a = el("div", {class: "err", role: "alert", id: "manque"});
       a.appendChild(el("div", null, man.length === 1 ? "Il manque 1 réponse :" : "Il manque " + man.length + " réponses :"));
-      man.forEach(function(x){ var b = el("button", {type: "button", class: "lien"}, "Partie " + (x.e.p + 1) + ", écran " + (x.e.k + 1) + " : " + nomItem(x.e.p, x.e.it)); b.addEventListener("click", function(){ aller(x.i); }); a.appendChild(el("div")).appendChild(b); });
+      man.forEach(function(x){ var b = el("button", {type: "button", class: "lien"}, "Partie " + D.parts[x.e.p].num + ", écran " + (x.e.k + 1) + " : " + nomItem(x.e.p, x.e.it)); b.addEventListener("click", function(){ aller(x.i); }); a.appendChild(el("div")).appendChild(b); });
       main.appendChild(a);
     }
     if (msg) main.appendChild(el("div", {class: "err", role: "alert"}, msg));
     D.parts.forEach(function(pt, p){
-      main.appendChild(el("h2", null, (p + 1) + ". " + pt.titre));
+      main.appendChild(el("h2", null, pt.num + ". " + pt.titre));
       parParties[p].forEach(function(e){
         var i = ecrans.indexOf(e), r = etat.r[e.it.code], t = texte(p, e.it, r);
         var l = el("div", {class: "recap-l"}), g = el("div", {class: "t"});
@@ -387,11 +402,13 @@
 
   /* --- Envoi : des codes seulement (n° d'écran, id court d'élève, choix, montants), aucun nom. --- */
   function code(p, it, r){
-    if (p === 0) { if (r.c === "lui") return it.code + "=lui"; if (r.c === "parti") return it.code + "=parti:" + r.pm; if (r.e === "aucun") return it.code + "=absent:" + r.m + ":" + r.s.slice().sort().join("+"); return it.code + "=autre:" + r.e; }
-    if (p === 1) { if (r.c === "appli") return it.code + "=appli"; return it.code + "=" + (r.c === "note" ? "note:" + it.note : "autre:" + num(r.mt)) + ":" + r.mois.slice().sort().join("+"); }
-    if (p === 2) { if (r.c === "erreur") return it.code + "=erreur"; if (r.c === "service") return it.code + "=service:" + r.sv; return it.code + "=avance:" + r.m + ":" + r.s; }
-    if (p === 3) { if (r.c === "arrive") return it.code + "=arrive:" + r.m; if (r.c === "exonere") return it.code + "=exonere:" + (r.ex === "tout" ? "tout" : "reduit:" + num(r.red)); if (r.c === "partiel") return it.code + "=partiel:" + num(r.mt); return it.code + "=impaye:" + num(r.du); }
-    if (p === 4) { var t = 0; it.eleves.forEach(function(x){ t += x.cases.length; }); return it.code + "=" + r.payes.length + "/" + t + (r.payes.length ? ":" + r.payes.slice().sort().join("+") : ""); }
+    var ty = K(p);
+    if (ty === 6) return it.code + "=" + r.c;
+    if (ty === 0) { if (r.c === "lui") return it.code + "=lui"; if (r.c === "parti") return it.code + "=parti:" + r.pm; if (r.e === "aucun") return it.code + "=absent:" + r.m + ":" + r.s.slice().sort().join("+"); return it.code + "=autre:" + r.e; }
+    if (ty === 1) { if (r.c === "appli") return it.code + "=appli"; return it.code + "=" + (r.c === "note" ? "note:" + it.note : "autre:" + num(r.mt)) + ":" + r.mois.slice().sort().join("+"); }
+    if (ty === 2) { if (r.c === "erreur") return it.code + "=erreur"; if (r.c === "service") return it.code + "=service:" + r.sv; return it.code + "=avance:" + r.m + ":" + r.s; }
+    if (ty === 3) { if (r.c === "arrive") return it.code + "=arrive:" + r.m; if (r.c === "exonere") return it.code + "=exonere:" + (r.ex === "tout" ? "tout" : "reduit:" + num(r.red)); if (r.c === "partiel") return it.code + "=partiel:" + num(r.mt); return it.code + "=impaye:" + num(r.du); }
+    if (ty === 4) { var t = 0; it.eleves.forEach(function(x){ t += x.cases.length; }); return it.code + "=" + r.payes.length + "/" + t + (r.payes.length ? ":" + r.payes.slice().sort().join("+") : ""); }
     if (it.type === "etude") return it.code + "=" + r.c;
     return it.code + "=" + (r.c === "juste" ? "juste" : "faux:" + num(r.mt));
   }
@@ -405,7 +422,7 @@
     var b = document.getElementById("envoyer"); b.disabled = true; b.innerHTML = ""; b.appendChild(el("span", {class: "spin"})); b.appendChild(document.createTextNode("Envoi…"));
     var test = false; try { test = localStorage.getItem("verif-1612-test") === "1"; } catch(e){}
     var data = {access_key: ACCESS_KEY, subject: (test ? "TEST : " : "") + "Vérification 16/12 : réponses de la secrétaire", from_name: "Formulaire Au Cocon", botcheck: false, "0. Version des données": D.version};
-    D.parts.forEach(function(pt, p){ data[(p + 1) + ". " + pt.titre] = parParties[p].map(function(e){ return code(p, e.it, etat.r[e.it.code]); }).join(" ; "); });
+    D.parts.forEach(function(pt, p){ data[pt.num + ". " + pt.titre] = parParties[p].map(function(e){ return code(p, e.it, etat.r[e.it.code]); }).join(" ; "); });
     var ctrl = ("AbortController" in window) ? new AbortController() : null, minuterie = setTimeout(function(){ if (ctrl) ctrl.abort(); }, 20000);
     fetch(ENVOI, {method: "POST", headers: {"Content-Type": "application/json", "Accept": "application/json"}, body: JSON.stringify(data), signal: ctrl ? ctrl.signal : undefined})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok: r.ok, j: j}; }); })
